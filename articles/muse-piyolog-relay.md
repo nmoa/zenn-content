@@ -17,7 +17,7 @@ Xを眺めていたら、ぴよログのデータをMuseに読ませていると
 
 ぴよログには[データフィード](https://www.piyolog.com/app/piyolog/data_feed/ja/index.html)という機能があり、最近の育児記録をAPI経由でJSON形式で取得できます。
 
-ぴよログのアプリの「設定 → データフィード」からフィードを作成すると、次の形式のURLが発行されます。
+ぴよログのアプリの「設定 → データフィード」からフィードを作成すると、以下のような形式のURLが発行されます。
 
 ```text
 https://feed.piyolog.com/v1/feed/{period}/{feed_id}/{secret}
@@ -60,7 +60,7 @@ https://github.com/nmoa/piyolog-relay
 
 Workerに用意したエンドポイントは`GET /records`だけです。リクエストを受け取ると、シークレット（`PIYOLOG_FEED_URL`）に登録したフィードURLにアクセスし、取得したデータをそのまま返します。
 
-この構成なら、MuseにぴよログのフィードURLを渡さずに済みます。
+これにより、Muse側ではぴよログのフィードURLを保持する必要がなくなります。
 
 ### Cloudflare Accessによる認証
 
@@ -87,8 +87,10 @@ Cloudflare Accessで認証されてからWorkerが実行されるため、Worker
 MuseにCloudflare AccessのService Tokenを使って中継サーバの`/records`にアクセスするよう依頼しました。
 Client SecretはMuseのセキュアストレージに登録し、カスタムコネクタを使って`CF-Access-Client-Secret`ヘッダーに設定しています。Client IDは`CF-Access-Client-Id`ヘッダーに直接指定しています。
 
+これで無事、Museからぴよログのデータを取得できるようになりました。
+
 ## まとめ
 
-ひとまずこれでMuseからぴよログの記録を取得できるようになりました。
+ぴよログのデータフィードにMuseから直接アクセスするとうまくいかなかったため、Cloudflare WorkersとCloudflare Accessを使って回避してみました。
 
-MuseがURLパス内のシークレット置換に対応すれば、中継サーバなしで済みそうです。
+本来は中継サーバを挟まずに済むはずなので、今後Muse側でURLのパス部分へのシークレットの埋め込みができるようになったら、その時は中継サーバも不要になりそうです。
