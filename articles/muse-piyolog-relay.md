@@ -1,5 +1,5 @@
 ---
-title: "museからぴよログを見られるようにしてみた"
+title: "Museからぴよログを見られるようにしてみた"
 emoji: "🍼"
 type: "tech" # tech: 技術記事 / idea: アイデア
 topics: ["muse", "piyolog", "cloudflare", "cloudflareworkers"]
@@ -8,10 +8,10 @@ published: true
 
 ## 概要
 
-先日第二子が産まれ、絶賛ぴよログ活用中です。
+先日、第二子が生まれ、絶賛ぴよログ活用中です。
 
 Xを眺めていたら、ぴよログのデータをMuseに読ませているというポストを見かけたので、早速自分でも試してみました。
-少しハマったところがあったので、その解決方法をメモしておきます。
+少しハマったので、解決方法をメモしておきます。
 
 ## ぴよログのデータフィード
 
@@ -32,20 +32,15 @@ Museにぴよログのデータフィードを読ませたいと伝えたとこ�
 
 これでイケそうだなと思ったのですが、実際にやってみるとぴよログから`404`が返され、データを取得できませんでした。
 
-Museに原因を調べてもらったところ、以下のようなことが分かりました：
+Museに原因を調べてもらったところ、自分の環境（2026年12月時点）では以下のような挙動でした。
 
-- Museでは登録したシークレットの実際の値をAIに渡さず、プレースホルダを渡してHTTPリクエストの送信時に実際の値に置換する仕組みになっている
-- ダミーのシークレットを使って検証したところ、URLのパス部分では置換が行われず、プレースホルダがそのまま送信されていた
+- Museは登録したシークレットの代わりにプレースホルダをAIに渡し、HTTPリクエストの送信時に実際の値に置換する
+- ダミーのシークレットで試すと、URLパスではプレースホルダが置換されず、そのまま送信された
 - 一方で、HTTPヘッダーにシークレットを指定した場合は正常に置換された
-
-つまり、ぴよログ側には正しいフィードURLが渡されていなかったということです。
-少なくとも自分の環境（2026年12月時点）では、MuseのURLパスへのシークレットの埋め込みがうまく動作しませんでした。
 
 ## Cloudflare Workersで中継する
 
-HTTPヘッダーのシークレット置換は正常に動作していたため、Cloudflare Workersで中継サーバを構築し、Museからはヘッダー認証でアクセスする形にしました。
-
-構成は以下のとおりです。
+HTTPヘッダーならシークレットを置換できたので、Cloudflare Workersで中継サーバを作り、MuseからはHTTPヘッダーで認証することにしました。
 
 ```text
 Muse
@@ -59,11 +54,11 @@ Cloudflare Workers
 
 ### 中継サーバ
 
-中継サーバのソースコードは以下のリポジトリに置いています。
+ソースコードはこちらです。
 
 https://github.com/nmoa/piyolog-relay
 
-Workerには`GET /records`というエンドポイントを用意しており、リクエストを受け取ったらシークレット（`PIYOLOG_FEED_URL`）に登録されたフィードURLにアクセスし、取得したデータをそのまま返すだけのシンプルな実装です。
+Workerに用意したエンドポイントは`GET /records`だけです。リクエストを受け取ると、シークレット（`PIYOLOG_FEED_URL`）に登録したフィードURLにアクセスし、取得したデータをそのまま返します。
 
 これにより、Muse側ではぴよログのフィードURLを保持する必要がなくなります。
 
@@ -71,7 +66,7 @@ Workerには`GET /records`というエンドポイントを用意しており、
 
 誰でも中継サーバにアクセスできると困るので、[Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)でクライアント認証をかけています。
 
-今回は[Service Token](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)を発行し、発行したトークンでのみアクセスできるようにWorkerに対するAccessポリシーを設定しました。
+今回は[Service Token](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)を発行し、そのトークンでのみアクセスできるようにWorkerに対するAccessポリシーを設定しました。
 
 Service Tokenを使用する場合は、以下の2つのHTTPヘッダーを指定してリクエストを送信します。
 
@@ -90,7 +85,7 @@ Cloudflare Accessで認証されてからWorkerが実行されるため、Worker
 ### Muse側の設定
 
 MuseにCloudflare AccessのService Tokenを使って中継サーバの`/records`にアクセスするよう依頼しました。
-Client SecretはMuseのセキュアストレージに登録し、カスタムコネクタを使って`CF-Access-Client-Secret`ヘッダーに渡す形にしています。Client IDは`CF-Access-Client-Id`ヘッダーに直接指定しています。
+Client SecretはMuseのセキュアストレージに登録し、カスタムコネクタを使って`CF-Access-Client-Secret`ヘッダーに設定しています。Client IDは`CF-Access-Client-Id`ヘッダーに直接指定しています。
 
 これで無事、Museからぴよログのデータを取得できるようになりました。
 
